@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Legacy AI Pro - Solución Definitiva</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/tesseract.js@v2.1.0/dist/tesseract.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: #020617; color: white; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+        .glass { background: rgba(255, 255, 255, 0.03); backdrop-filter: blur(25px); border: 1px solid rgba(255, 255, 255, 0.08); }
+        .calendar-grid { display: grid; grid-template-columns: 100px repeat(5, 1fr); flex: 1; overflow-y: auto; }
+        .cell { border-right: 1px solid rgba(255, 255, 255, 0.05); border-bottom: 1px solid rgba(255, 255, 255, 0.05); min-height: 120px; position: relative; padding: 4px; display: flex; gap: 4px; }
+        .hour-col { background: rgba(15, 23, 42, 0.9); position: sticky; left: 0; z-index: 40; font-size: 11px; color: #94a3b8; display: flex; align-items: center; justify-content: center; font-weight: 800; border-right: 2px solid #334155; }
+        
+        /* Estilo de Tarjetas */
+        .card { 
+            border-radius: 12px; padding: 10px; font-size: 11px; border-left: 5px solid; 
+            box-shadow: 0 15px 30px -5px rgba(0,0,0,0.6); position: relative;
+            flex: 1; min-width: 80px; transition: 0.3s; z-index: 10;
+        }
+        .card:hover { transform: scale(1.02); filter: brightness(1.2); cursor: pointer; }
+        
+        .delete-btn { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,0.5); border-radius: 50%; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 10px; }
+        .delete-btn:hover { background: #ef4444; }
+
+        /* Colores dinámicos por sala */
+        .room-L505 { border-color: #f59e0b; background: rgba(245, 158, 11, 0.2); }
+        .room-L706 { border-color: #0ea5e9; background: rgba(14, 165, 233, 0.2); }
+        .room-L717 { border-color: #8b5cf6; background: rgba(139, 92, 246, 0.2); }
+        .room-L721 { border-color: #10b981; background: rgba(16, 185, 129, 0.2); }
+        .room-L707 { border-color: #ec4899; background: rgba(236, 72, 153, 0.2); }
+        .room-DEFAULT { border-color: #64748b; background: rgba(100, 116, 139, 0.2); }
+    </style>
+</head>
+<body class="p-4 md:p-6 gap-6">
+
+    <header class="flex justify-between items-center glass p-5 rounded-3xl shrink-0">
+        <div class="flex items-center gap-4">
+            <div class="w-12 h-12 bg-gradient-to-tr from-emerald-400 to-blue-600 rounded-2xl flex items-center justify-center shadow-xl">
+                <span class="text-2xl font-black italic">L</span>
+            </div>
+            <div>
+                <h1 class="text-2xl font-black tracking-tighter italic uppercase">Legacy <span class="text-emerald-400">AI Engine</span></h1>
+                <p class="text-[10px] text-slate-500 font-bold uppercase tracking-widest">Semana de Gestión de Investigadores</p>
+            </div>
+        </div>
+        
+        <div class="flex gap-4">
+            <button onclick="clearData()" class="px-6 py-2 rounded-xl text-xs font-bold border border-red-500/30 text-red-400 hover:bg-red-500/10 transition">BORRAR TODO</button>
+            <label class="bg-emerald-500 hover:bg-emerald-400 text-black px-8 py-3 rounded-xl font-black cursor-pointer transition shadow-xl shadow-emerald-500/20">
+                🚀 SUBIR AGENDAMIENTOS
+                <input type="file" id="uploader" class="hidden" accept="image/*" multiple onchange="handleFiles(this)">
+            </label>
+        </div>
+    </header>
+
+    <div class="flex gap-6 flex-1 overflow-hidden">
+        <aside class="w-80 flex flex-col gap-4 shrink-0">
+            <div class="glass p-6 rounded-3xl flex-1 overflow-y-auto">
+                <h3 class="text-xs font-black text-slate-400 uppercase mb-4 tracking-widest">Procesamiento de Visión</h3>
+                <div id="ai-status" class="space-y-3">
+                    <div class="text-[10px] text-slate-600 italic">> Esperando nuevas capturas de pantalla...</div>
+                </div>
+            </div>
+        </aside>
+
+        <main class="flex-1 glass rounded-3xl overflow-hidden flex flex-col">
+            <div class="grid grid-cols-[100px_repeat(5,1fr)] bg-white/5 border-b border-white/10 text-[10px] font-black text-slate-400 uppercase tracking-tighter">
+                <div class="p-4 text-center">Hora</div>
+                <div class="p-4 text-center border-l border-white/5">Lun 13</div>
+                <div class="p-4 text-center border-l border-white/5 text-emerald-400 bg-emerald-500/5">Mar 14</div>
+                <div class="p-4 text-center border-l border-white/5">Mié 15</div>
+                <div class="p-4 text-center border-l border-white/5">Jue 16</div>
+                <div class="p-4 text-center border-l border-white/5">Vie 17</div>
+            </div>
+            
+            <div class="calendar-grid" id="main-grid">
+                </div>
+        </main>
+    </div>
+
+    <script>
+        let bookings = JSON.parse(localStorage.getItem('legacy_v_final_v2')) || [];
+
+        function render() {
+            const grid = document.getElementById('main-grid');
+            grid.innerHTML = '';
+            
+            for (let h = 8; h <= 21; h++) {
+                const hourLabel = h > 12 ? `${h-12} PM` : `${h} AM`;
+                grid.innerHTML += `<div class="hour-col">${hourLabel}</div>`;
+                
+                for (let d = 1; d <= 5; d++) {
+                    const matches = bookings.filter(b => b.day === d && b.startHour === h);
+                    let cardsHtml = '';
+                    
+                    matches.forEach(b => {
+                        cardsHtml += `
+                            <div class="card room-${b.room}" style="height: ${b.duration * 115}px;">
+                                <div class="delete-btn" onclick="deleteBooking(${b.id})">×</div>
+                                <p class="font-black text-white text-xs tracking-tight">${b.room}</p>
+                                <p class="text-[9px] font-bold opacity-60 uppercase">Jorge Hugo</p>
+                                <div class="mt-2 text-[10px] font-mono bg-black/40 px-2 py-1 rounded w-fit">${b.startHour}:00 - ${b.endHour}:00</div>
+                            </div>
+                        `;
+                    });
+                    
+                    grid.innerHTML += `<div class="cell">${cardsHtml}</div>`;
+                }
+            }
+            localStorage.setItem('legacy_v_final_v2', JSON.stringify(bookings));
+        }
+
+        async function handleFiles(input) {
+            const files = Array.from(input.files);
+            const status = document.getElementById('ai-status');
+            
+            for (const file of files) {
+                status.innerHTML = `<div class="text-[10px] text-blue-400 animate-pulse font-bold">> Analizando ${file.name}...</div>` + status.innerHTML;
+                
+                const result = await Tesseract.recognize(file, 'spa');
+                const text = result.data.text.toLowerCase();
+                console.log("OCR RAW:", text);
+
+                // EXTRACCIÓN CONTEXTUAL
+                // 1. Sala: busca "L" seguido de 3 dígitos
+                const roomMatch = text.match(/l\s?(\d{3})/);
+                const room = roomMatch ? "L" + roomMatch[1] : "DEFAULT";
+
+                // 2. Día: Búsqueda estricta por palabras clave
+                let day = 1;
+                if (text.includes("martes") || text.includes("14 de abril")) day = 2;
+                else if (text.includes("miércoles") || text.includes("miercoles") || text.includes("15 de abril")) day = 3;
+                else if (text.includes("jueves") || text.includes("16 de abril")) day = 4;
+                else if (text.includes("viernes") || text.includes("17 de abril")) day = 5;
+
+                // 3. Horas y Duración: Busca el rango "X:00 p. m. - Y:00 p. m."
+                let startHour = 16; // Default 4pm
+                let endHour = 18;
+                
+                const timeMatches = text.match(/(\d{1,2}):00/g);
+                if (timeMatches && timeMatches.length >= 2) {
+                    let h1 = parseInt(timeMatches[0]);
+                    let h2 = parseInt(timeMatches[1]);
+                    
+                    // Si es p. m. y la hora es menor a 12, sumamos 12
+                    if (text.includes("p. m.") || text.includes("pm")) {
+                        if (h1 < 12) h1 += 12;
+                        if (h2 < 12) h2 += 12;
+                    }
+                    startHour = h1;
+                    endHour = h2;
+                }
+
+                const duration = endHour - startHour || 2;
+
+                bookings.push({ id: Date.now() + Math.random(), room, day, startHour, endHour, duration });
+                status.innerHTML = `<div class="text-[10px] text-emerald-400 font-bold">> DETECTADO: ${room} | DIA ${day} | H ${startHour}:00</div>` + status.innerHTML;
+                render();
+            }
+            input.value = '';
+        }
+
+        function deleteBooking(id) {
+            bookings = bookings.filter(b => b.id !== id);
+            render();
+        }
+
+        function clearData() {
+            if(confirm("¿Seguro que quieres limpiar todo el calendario?")) {
+                bookings = [];
+                render();
+            }
+        }
+
+        render();
+    </script>
+</body>
+</html>
